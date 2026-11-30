@@ -28,12 +28,11 @@ SHELL ["conda", "run", "-n", "turbopech", "/bin/bash", "-c"]
 
 # Installer les dépendances Python avec pip
 WORKDIR /app
-COPY requirements.txt .
+COPY requirements.txt requirements-llama.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
 # Activer CUDA pour llama-cpp-python
-RUN pip uninstall -y llama-cpp-python && \
-    CMAKE_ARGS="-DLLAMA_CUBLAS=on" pip install --no-cache-dir llama-cpp-python
+RUN CMAKE_ARGS="-DGGML_CUDA=on" pip install --no-cache-dir -r requirements-llama.txt
 
 # Créer le répertoire pour les modèles
 RUN mkdir -p /app/models

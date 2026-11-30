@@ -1,0 +1,2 @@
+# Moteur llama.cpp. Compile du C++ si aucune roue précompilée ne correspond à votre machine.
+llama-cpp-python>=0.3.0

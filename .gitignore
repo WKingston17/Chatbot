@@ -44,3 +44,11 @@ yarn-error.log
 .env.development.local
 .env.test.local
 .env.production.local
+.env.production
+frontend/.env.production
+!.env.example
+!.env.production.example
+
+# Outils
+.venv/
+.pytest_cache/

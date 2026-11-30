@@ -47,14 +47,14 @@ fi
 echo -e "${GREEN}Démarrage du backend (port: ${NEW_PORT:-8000})...${NC}"
 cd backend
 source venv/bin/activate 2>/dev/null || (echo -e "${RED}Erreur: Environnement virtuel non trouvé. Création...${NC}" && python -m venv venv && source venv/bin/activate)
-pip install -r requirements.txt >/dev/null 2>&1
+pip install -r requirements.txt -r requirements-llama.txt >/dev/null 2>&1
 echo -e "${GREEN}Dépendances installées.${NC}"
 
 # Démarrer le backend en arrière-plan avec le port spécifié
 if [ -n "$NEW_PORT" ] && [ "$NEW_PORT" != "8000" ]; then
-    uvicorn app:app --host 0.0.0.0 --port $NEW_PORT &
+    uvicorn app:app --host 127.0.0.1 --port $NEW_PORT &
 else
-    uvicorn app:app --host 0.0.0.0 --port 8000 &
+    uvicorn app:app --host 127.0.0.1 --port 8000 &
 fi
 BACKEND_PID=$!
 echo -e "${GREEN}Backend démarré (PID: $BACKEND_PID)${NC}"

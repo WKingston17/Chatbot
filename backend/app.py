@@ -8,10 +8,16 @@ from fastapi import FastAPI, HTTPException, Depends, Request, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
-from typing import List, Optional, Dict, Any, Union
-from llama_cpp import Llama
+from typing import List, Literal, Optional, Dict, Any, Union
+try:
+    from llama_cpp import Llama
+except ImportError:  # pip install -r requirements-llama.txt
+    Llama = None
 from sse_starlette.sse import EventSourceResponse
 from contextlib import asynccontextmanager
+from dotenv import load_dotenv
+
+load_dotenv()
 
 # Configuration
 MODEL_PATH = os.environ.get("MODEL_PATH", "models/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf")
@@ -24,11 +30,20 @@ FREQUENCY_PENALTY = 0.0
 PRESENCE_PENALTY = 0.0
 # Nombre de couches GPU par défaut, modifiable via variable d'environnement
 DEFAULT_GPU_LAYERS = int(os.environ.get("GPU_LAYERS", 0))
-SYSTEM_PROMPT = """Tu es TURBO PECH, un assistant pédagogique pour les élèves du collège et du lycée. 
-Tu es spécialisé dans l'explication de cours et l'aide aux devoirs.
-Tu donnes des explications claires, concises et adaptées au niveau scolaire de l'élève.
-Tu peux expliquer des concepts difficiles avec des exemples concrets.
-Tu encourages l'élève à réfléchir par lui-même."""
+# Consigne système par défaut, remplaçable avec la variable SYSTEM_PROMPT
+SYSTEM_PROMPT = os.environ.get(
+    "SYSTEM_PROMPT",
+    "Tu es un assistant de discussion. Tu réponds clairement et simplement, "
+    "dans la langue de l'utilisateur, et tu dis quand tu n'es pas sûr.",
+)
+# Origines autorisées pour CORS (séparées par des virgules)
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.environ.get(
+        "CORS_ORIGINS", "http://localhost:3000,http://127.0.0.1:3000"
+    ).split(",")
+    if o.strip()
+]
 
 # Model loading management
 model_instance = None
@@ -50,6 +65,10 @@ async def lifespan(app: FastAPI):
     # Load model on startup
     global model_instance, model_info
     try:
+        if Llama is None:
+            raise RuntimeError("llama-cpp-python n'est pas installé (requirements-llama.txt)")
+        if not os.path.exists(MODEL_PATH):
+            raise FileNotFoundError(f"Fichier modèle introuvable : {MODEL_PATH}")
         start_time = datetime.now()
         print(f"Démarrage du chargement du modèle: {MODEL_PATH}")
         print(f"Utilisation de {model_info['n_gpu_layers']} couches GPU")
@@ -73,29 +92,28 @@ async def lifespan(app: FastAPI):
     model_instance = None
     print("Model unloaded")
 
-app = FastAPI(lifespan=lifespan, title="TurboPech API", description="API pour le chatbot éducatif TurboPech")
+app = FastAPI(lifespan=lifespan, title="TurboPech API", description="Chat local avec un modèle GGUF (llama.cpp)")
 
-# Autoriser les requêtes CORS depuis n'importe quelle origine
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_origins=CORS_ORIGINS,
+    allow_credentials=False,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["Content-Type"],
 )
 
 class ChatMessage(BaseModel):
-    role: str
-    content: str
+    role: Literal["system", "user", "assistant"]
+    content: str = Field(max_length=50000)
 
 class ChatRequest(BaseModel):
-    messages: List[ChatMessage]
-    max_tokens: Optional[int] = MAX_TOKENS
-    temperature: Optional[float] = TEMPERATURE
-    top_p: Optional[float] = TOP_P
-    top_k: Optional[int] = TOP_K
-    frequency_penalty: Optional[float] = FREQUENCY_PENALTY
-    presence_penalty: Optional[float] = PRESENCE_PENALTY
+    messages: List[ChatMessage] = Field(min_length=1, max_length=100)
+    max_tokens: Optional[int] = Field(MAX_TOKENS, ge=1, le=8192)
+    temperature: Optional[float] = Field(TEMPERATURE, ge=0, le=2)
+    top_p: Optional[float] = Field(TOP_P, ge=0, le=1)
+    top_k: Optional[int] = Field(TOP_K, ge=0, le=1000)
+    frequency_penalty: Optional[float] = Field(FREQUENCY_PENALTY, ge=-2, le=2)
+    presence_penalty: Optional[float] = Field(PRESENCE_PENALTY, ge=-2, le=2)
     stream: Optional[bool] = False
 
 class ModelChangeRequest(BaseModel):
@@ -120,7 +138,7 @@ def format_chat_messages(messages: List[ChatMessage]):
 
 async def stream_generator(messages, params):
     if model_instance is None:
-        raise HTTPException(status_code=500, detail="Model not loaded")
+        raise HTTPException(status_code=503, detail="Model not loaded")
     
     formatted_msgs = format_chat_messages(messages)
     
@@ -221,7 +239,7 @@ async def system_stats():
 @app.post("/chat")
 async def chat(request: ChatRequest):
     if model_instance is None:
-        raise HTTPException(status_code=500, detail="Model not loaded")
+        raise HTTPException(status_code=503, detail="Model not loaded")
     
     formatted_msgs = format_chat_messages(request.messages)
     
@@ -312,6 +330,11 @@ async def change_model(model_request: ModelChangeRequest = None, model_file: str
         n_batch = 512
         n_gpu_layers = DEFAULT_GPU_LAYERS
     
+    # Un simple nom de fichier .gguf du dossier des modèles, jamais un chemin
+    if os.path.basename(model_file) != model_file or not model_file.endswith(".gguf"):
+        raise HTTPException(status_code=400, detail="Nom de fichier de modèle invalide")
+    if Llama is None:
+        raise HTTPException(status_code=501, detail="llama-cpp-python n'est pas installé")
     new_model_path = os.path.join(MODEL_DIR, model_file)
     
     if not os.path.exists(new_model_path):
@@ -360,4 +383,4 @@ async def change_model(model_request: ModelChangeRequest = None, model_file: str
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run("app:app", host="0.0.0.0", port=8000, reload=True) 
+    uvicorn.run("app:app", host=os.environ.get("HOST", "127.0.0.1"), port=int(os.environ.get("PORT", "8000"))) 

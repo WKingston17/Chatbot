@@ -14,7 +14,7 @@ echo -e "${BLUE}=======================================================${NC}"
 # Vérifier si .env.production existe
 if [ ! -f .env.production ]; then
   echo -e "${RED}Erreur: Le fichier .env.production n'existe pas.${NC}"
-  echo -e "${YELLOW}Veuillez créer ce fichier avec l'URL de votre backend Paperspace:${NC}"
+  echo -e "${YELLOW}Copiez .env.production.example vers .env.production et mettez l'URL de votre backend :${NC}"
   echo -e "VITE_API_URL=https://votre-url-paperspace.gradientapp.com"
   exit 1
 fi

@@ -45,7 +45,7 @@ chmod +x gradient_setup.sh download_models.sh
 ./download_models.sh
 
 # Installer les dépendances
-pip install -r requirements.txt
+pip install -r requirements.txt -r requirements-llama.txt
 
 # Installer llama-cpp-python avec support CUDA
 pip uninstall -y llama-cpp-python
