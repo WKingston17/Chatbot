@@ -14,8 +14,15 @@ import './index.css';
 // Configuration de l'URL de base pour Axios
 const apiUrl = import.meta.env.VITE_API_URL || '';
 if (apiUrl) {
-  console.log(`Connecting to API at: ${apiUrl}`);
   axios.defaults.baseURL = apiUrl;
+  // En développement, Vite réécrit /api/x en /x. Sans proxy (build de production),
+  // on retire le préfixe /api ici pour appeler directement le backend.
+  axios.interceptors.request.use((config) => {
+    if (config.url && config.url.startsWith('/api/')) {
+      config.url = config.url.slice(4);
+    }
+    return config;
+  });
 }
 
 ReactDOM.createRoot(document.getElementById('root')).render(

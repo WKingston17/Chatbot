@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import axios from 'axios';
 import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AppShell, Burger, Group, NavLink, Text, Title, Button, Transition } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
@@ -19,8 +20,8 @@ function App() {
 
   useEffect(() => {
     // Vérifier si le modèle est chargé au démarrage
-    fetch('/api/status')
-      .then(response => response.json())
+    axios.get('/api/status')
+      .then(response => response.data)
       .then(data => {
         if (data.status === 'Model loaded') {
           setModelLoaded(true);
