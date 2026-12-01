@@ -1,6 +1,6 @@
 # API seule. Pour charger un modèle : pip install -r requirements-llama.txt
 fastapi==0.162.5
-uvicorn==0.54.0
+uvicorn==0.55.0
 pydantic==2.14.4
 python-dotenv==1.2.4
 sse-starlette==3.5.1
